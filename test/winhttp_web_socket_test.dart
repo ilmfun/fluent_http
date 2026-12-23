@@ -8,9 +8,9 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:fluent_http/fluent_http.dart';
 import 'package:test/test.dart';
 import 'package:web_socket/web_socket.dart';
-import 'package:winhttp/winhttp.dart';
 
 void main() {
   late HttpServer server;
@@ -32,7 +32,7 @@ void main() {
         final ws = await WebSocketTransformer.upgrade(
           req,
           protocolSelector: (protos) =>
-              protos.contains('ilmfun.v1') ? 'ilmfun.v1' : protos.first,
+              protos.contains('chat.v1') ? 'chat.v1' : protos.first,
         );
         addTearDown(ws.close);
         ws.listen((msg) {
@@ -46,12 +46,12 @@ void main() {
 
       final socket = await WinHttpWebSocket.connect(
         wsUri,
-        protocols: const ['ilmfun.v1', 'chat'],
+        protocols: const ['chat.v1', 'fallback'],
         configuration: const WinHttpConfiguration(
           proxy: WinHttpProxyConfiguration.direct(),
         ),
       );
-      expect(socket.protocol, 'ilmfun.v1');
+      expect(socket.protocol, 'chat.v1');
 
       final received = <WebSocketEvent>[];
       final gotAll = Completer<void>();

@@ -1,7 +1,7 @@
 // Copyright (c) 2026, CHERRY SOFTWARES LLC.
 // Licensed under the MIT License. See LICENSE file for details.
 
-@DefaultAsset('package:winhttp/src/native_winhttp_bindings.dart')
+@DefaultAsset('package:fluent_http/src/native_winhttp_bindings.dart')
 library;
 
 import 'dart:ffi';

@@ -9,9 +9,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:fluent_http/fluent_http.dart';
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
-import 'package:winhttp/winhttp.dart';
 
 void main() {
   late HttpServer server;
@@ -326,7 +326,7 @@ void main() {
 
         // MultipartRequest upload
         final multi = http.MultipartRequest('POST', baseUri.resolve('/upload'))
-          ..fields['title'] = 'IlmFun Test'
+          ..fields['title'] = 'Fluent HTTP Test'
           ..files.add(
             http.MultipartFile.fromBytes(
               'file',
@@ -339,7 +339,7 @@ void main() {
         );
         expect(multiRes.statusCode, 200);
         final multiText = latin1.decode(multiRes.bodyBytes);
-        expect(multiText, contains('IlmFun Test'));
+        expect(multiText, contains('Fluent HTTP Test'));
         expect(multiText, contains('sample.bin'));
         expect(multiRes.bodyBytes.length, greaterThan(16384));
       },
@@ -648,7 +648,7 @@ void main() {
         );
 
         await expectLater(
-          fastClient.get(Uri.http('nonexistent.invalid.ilmfun.local', '/')),
+          fastClient.get(Uri.http('nonexistent.invalid', '/')),
           throwsA(
             isA<WinHttpNetworkException>().having(
               (e) => e.isNameResolutionError,
@@ -677,35 +677,32 @@ void main() {
   });
 
   group('Live HTTPS, HTTP/2 & HTTP/3 (Schannel)', () {
-    test(
-      'Connects to api.ilmfun.com over HTTPS with HTTP/2 or HTTP/3 negotiation',
-      () async {
-        final liveClient = WinHttpClient.defaultConfiguration();
-        addTearDown(() => liveClient.close(force: true));
+    test('Connects over HTTPS with HTTP/2 or HTTP/3 negotiation', () async {
+      final liveClient = WinHttpClient.defaultConfiguration();
+      addTearDown(() => liveClient.close(force: true));
 
-        expect(liveClient.isHttp2Supported, isTrue);
+      expect(liveClient.isHttp2Supported, isTrue);
 
-        final uri = Uri.https('api.ilmfun.com', '/api/v1/health');
-        final res1 = await liveClient.send(http.Request('GET', uri));
-        final body1 = await res1.stream.bytesToString();
-        expect(res1.statusCode, 200);
-        expect(body1, contains('"status":"ok"'));
-        expect(
-          res1.protocol,
-          anyOf(WinHttpProtocol.http2, WinHttpProtocol.http3),
-        );
+      final uri = Uri.https('pub.dev', '/api/packages/http');
+      final res1 = await liveClient.send(http.Request('GET', uri));
+      final body1 = await res1.stream.bytesToString();
+      expect(res1.statusCode, 200);
+      expect(body1, contains('"name":"http"'));
+      expect(
+        res1.protocol,
+        anyOf(WinHttpProtocol.http2, WinHttpProtocol.http3),
+      );
 
-        // Second request reuses connection or upgrades via Alt-Svc to HTTP/3.
-        final res2 = await liveClient.send(http.Request('GET', uri));
-        final body2 = await res2.stream.bytesToString();
-        expect(res2.statusCode, 200);
-        expect(body2, contains('"status":"ok"'));
-        expect(
-          res2.protocol,
-          anyOf(WinHttpProtocol.http2, WinHttpProtocol.http3),
-        );
-      },
-    );
+      // Second request reuses connection or upgrades via Alt-Svc to HTTP/3.
+      final res2 = await liveClient.send(http.Request('GET', uri));
+      final body2 = await res2.stream.bytesToString();
+      expect(res2.statusCode, 200);
+      expect(body2, contains('"name":"http"'));
+      expect(
+        res2.protocol,
+        anyOf(WinHttpProtocol.http2, WinHttpProtocol.http3),
+      );
+    });
 
     test(
       'WinHttpConfiguration.http2Only() negotiates HTTP/2 over TCP without QUIC',
@@ -719,7 +716,7 @@ void main() {
         expect(h2Client.isHttp3Supported, isFalse);
 
         final res = await h2Client.send(
-          http.Request('GET', Uri.https('api.ilmfun.com', '/api/v1/health')),
+          http.Request('GET', Uri.https('pub.dev', '/api/packages/http')),
         );
         await res.stream.drain<void>();
         expect(res.statusCode, 200);

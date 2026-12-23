@@ -170,7 +170,7 @@ final class WinHttpConfiguration {
 
   /// Creates a custom WinHTTP configuration.
   const WinHttpConfiguration({
-    this.userAgent = 'Dart/winhttp',
+    this.userAgent = 'Dart/fluent_http',
     this.enableHttp2 = true,
     this.enableHttp3 = true,
     this.enableAutomaticDecompression = true,
@@ -196,7 +196,7 @@ final class WinHttpConfiguration {
   /// Ideal as an automatic failover tier on networks or mobile hotspots that
   /// throttle or drop UDP/443 traffic.
   const WinHttpConfiguration.http2Only({
-    String userAgent = 'Dart/winhttp',
+    String userAgent = 'Dart/fluent_http',
     bool enableAutomaticDecompression = true,
     WinHttpProxyConfiguration proxy =
         const WinHttpProxyConfiguration.automatic(),

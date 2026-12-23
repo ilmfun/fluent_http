@@ -16,7 +16,7 @@ void main(List<String> args) async {
     }
 
     await CBuilder.library(
-      name: 'winhttp_native',
+      name: 'fluent_http_native',
       assetName: 'src/native_winhttp_bindings.dart',
       sources: ['src/winhttp_bridge.cpp'],
       includes: ['src'],

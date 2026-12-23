@@ -1009,7 +1009,7 @@ WINHTTP_BRIDGE_API int64_t winhttp_session_create(
   const std::wstring ua_w =
       (config->user_agent != nullptr && config->user_agent[0] != '\0')
           ? Utf8ToWide(config->user_agent)
-          : L"Dart/winhttp";
+          : L"Dart/fluent_http";
 
   DWORD access_type = WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY;
   std::wstring proxy_w;

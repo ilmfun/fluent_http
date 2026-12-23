@@ -4,8 +4,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fluent_http/fluent_http.dart';
 import 'package:http/http.dart' as http;
-import 'package:winhttp/winhttp.dart';
 
 Future<void> main() async {
   if (!Platform.isWindows) {
@@ -15,7 +15,7 @@ Future<void> main() async {
 
   final client = WinHttpClient.fromConfiguration(
     const WinHttpConfiguration(
-      userAgent: 'winhttp-example/0.1.0',
+      userAgent: 'fluent_http-example/0.1.0',
       enableHttp2: true,
       enableHttp3: true,
     ),

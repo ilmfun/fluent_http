@@ -80,8 +80,7 @@ class WinHttpStreamedResponse extends StreamedResponse
 /// network profiling (`http_profile`).
 ///
 /// ```dart
-/// import 'dart:io';
-/// import 'package:winhttp/winhttp.dart';
+/// import 'package:fluent_http/fluent_http.dart';
 ///
 /// Future<void> main() async {
 ///   final client = WinHttpClient.defaultConfiguration();
@@ -174,7 +173,7 @@ class WinHttpClient extends BaseClient {
 
     final profile = _createProfile(request);
     profile?.connectionInfo = {
-      'package': 'package:winhttp',
+      'package': 'package:fluent_http',
       'client': 'WinHttpClient',
       'configuration': configuration.toString(),
       'http2Enabled': isHttp2Supported,

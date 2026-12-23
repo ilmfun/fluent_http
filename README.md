@@ -1,4 +1,4 @@
-# winhttp
+# fluent_http
 
 Native Windows **HTTP/1.1, HTTP/2, HTTP/3 (QUIC), and WebSocket** client for Dart and Flutter, powered by Windows' built-in **WinHTTP** and **Schannel** stack.
 
@@ -19,10 +19,10 @@ Built as a drop-in Windows companion to [`cronet_http`](https://pub.dev/packages
 ```yaml
 dependencies:
   http: ^1.5.0
-  winhttp: ^0.1.0
+  fluent_http: ^0.1.0
 ```
 
-`winhttp` compiles its native bridge automatically via Dart Build Hooks **only when targeting Windows**, so it can safely remain in `dependencies:` of cross-platform Flutter apps targeting Android, iOS, macOS, and Linux.
+`fluent_http` compiles its native bridge automatically via Dart Build Hooks **only when targeting Windows**, so it can safely remain in `dependencies:` of cross-platform Flutter apps targeting Android, iOS, macOS, and Linux.
 
 ## Usage
 
@@ -30,7 +30,7 @@ dependencies:
 
 ```dart
 import 'package:http/http.dart' as http;
-import 'package:winhttp/winhttp.dart';
+import 'package:fluent_http/fluent_http.dart';
 
 Future<void> main() async {
   final client = WinHttpClient.defaultConfiguration();
@@ -52,7 +52,7 @@ Future<void> main() async {
 import 'dart:io';
 import 'package:http/http.dart';
 import 'package:http/io_client.dart';
-import 'package:winhttp/winhttp.dart';
+import 'package:fluent_http/fluent_http.dart';
 
 Client createPlatformHttpClient() {
   if (Platform.isWindows) {
@@ -76,7 +76,7 @@ Client createPlatformHttpClient() {
 ```dart
 import 'dart:async';
 import 'package:http/http.dart' as http;
-import 'package:winhttp/winhttp.dart';
+import 'package:fluent_http/fluent_http.dart';
 
 final client = WinHttpClient.defaultConfiguration();
 final abort = Completer<void>();
@@ -95,7 +95,7 @@ abort.complete();
 
 ```dart
 import 'package:web_socket/web_socket.dart';
-import 'package:winhttp/winhttp.dart';
+import 'package:fluent_http/fluent_http.dart';
 
 final socket = await WinHttpWebSocket.connect(
   Uri.parse('wss://echo.websocket.events'),
@@ -112,12 +112,12 @@ socket.events.listen((event) {
   }
 });
 
-socket.sendText('hello from winhttp');
+socket.sendText('hello from fluent_http');
 await socket.close(1000, 'done');
 ```
 
 ## License & Disclaimer
 
-Licensed under the [MIT License](LICENSE). Copyright (c) 2026 CHERRY SOFTWARES LLC.
+Licensed under the [MIT License](LICENSE). Copyright (c) 2026 CHERRY SOFTWARES LLC. Published under `gilos.org`.
 
-*Not affiliated with or endorsed by Microsoft Corporation. Windows and WinHTTP are trademarks of Microsoft Corporation.*
+*Not affiliated with or endorsed by Microsoft Corporation. Windows, Fluent, and WinHTTP are trademarks of Microsoft Corporation.*

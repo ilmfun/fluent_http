@@ -15,7 +15,7 @@
 /// import 'dart:io';
 /// import 'package:http/http.dart';
 /// import 'package:http/io_client.dart';
-/// import 'package:winhttp/winhttp.dart';
+/// import 'package:fluent_http/fluent_http.dart';
 ///
 /// Client createHttpClient() {
 ///   if (Platform.isWindows) {

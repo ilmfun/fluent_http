@@ -34,7 +34,9 @@ final class WinHttpSessionManager {
 
   WinHttpSessionManager(this.configuration) : _sessionTag = _nextTag++ {
     if (!Platform.isWindows) {
-      throw UnsupportedError('package:winhttp is only supported on Windows.');
+      throw UnsupportedError(
+        'package:fluent_http is only supported on Windows.',
+      );
     }
 
     _nativeCallback = NativeCallable<WinHttpBridgeCallbackNative>.listener(
