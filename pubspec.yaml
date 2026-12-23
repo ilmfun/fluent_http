@@ -1,0 +1,36 @@
+name: winhttp
+version: 0.1.0
+description: >-
+  Native Windows HTTP/1.1, HTTP/2, HTTP/3 (QUIC), and WebSocket client for Dart
+  and Flutter powered by WinHTTP, Schannel TLS, and automatic OS proxy
+  resolution.
+repository: https://github.com/ilmfun/winhttp
+issue_tracker: https://github.com/ilmfun/winhttp/issues
+
+topics:
+  - http
+  - network
+  - windows
+  - http2
+  - http3
+
+platforms:
+  windows:
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  async: ^2.11.0
+  code_assets: ^2.0.0
+  ffi: ^2.1.0
+  hooks: ^2.0.0
+  http: ^1.5.0
+  http_profile: ^0.1.0
+  logging: ^1.3.0
+  native_toolchain_c: ^0.19.1
+  web_socket: '>=0.1.5 <2.0.0'
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0
