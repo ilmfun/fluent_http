@@ -227,14 +227,13 @@ final class FluentSessionManager {
   }
 
   void close({bool cancelActive = false}) {
-    if (_closed) return;
+    if (_nativeClosed) return;
+    if (_closed && !cancelActive) return;
     _closed = true;
-    if (!_nativeClosed) {
-      // Keep isolate alive briefly until C++ emits SESSION_CLOSED so the
-      // NativeCallable is never torn down before the final event arrives.
-      _nativeCallback.keepIsolateAlive = true;
-      winHttpSessionClose(sessionHandle, cancelActive ? 1 : 0);
-    }
+    // Keep isolate alive briefly until C++ emits SESSION_CLOSED so the
+    // NativeCallable is never torn down before the final event arrives.
+    _nativeCallback.keepIsolateAlive = true;
+    winHttpSessionClose(sessionHandle, cancelActive ? 1 : 0);
   }
 }
 

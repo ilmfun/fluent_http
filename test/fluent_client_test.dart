@@ -146,6 +146,45 @@ void main() {
     );
 
     test(
+      'Accepts 304 Not Modified and 204 No Content with non-zero Content-Length header and empty body',
+      () async {
+        final rawServer = await ServerSocket.bind(
+          InternetAddress.loopbackIPv4,
+          0,
+        );
+        addTearDown(rawServer.close);
+        rawServer.listen((socket) {
+          socket.listen((data) {
+            final req = utf8.decode(data, allowMalformed: true);
+            final status = req.contains('/204')
+                ? '204 No Content'
+                : '304 Not Modified';
+            socket.write(
+              'HTTP/1.1 $status\r\n'
+              'ETag: W/"abc123"\r\n'
+              'Content-Length: 4096\r\n'
+              'Connection: close\r\n\r\n',
+            );
+            unawaited(socket.flush().then((_) => socket.close()));
+          });
+        });
+
+        final res304 = await client.get(
+          Uri.http('127.0.0.1:${rawServer.port}', '/304'),
+        );
+        expect(res304.statusCode, 304);
+        expect(res304.headers['etag'], 'W/"abc123"');
+        expect(res304.bodyBytes, isEmpty);
+
+        final res204 = await client.get(
+          Uri.http('127.0.0.1:${rawServer.port}', '/204'),
+        );
+        expect(res204.statusCode, 204);
+        expect(res204.bodyBytes, isEmpty);
+      },
+    );
+
+    test(
       'Rejects invalid header names, CRLF injection, and unsupported schemes',
       () async {
         await expectLater(
@@ -630,6 +669,25 @@ void main() {
           client.get(baseUri),
           throwsA(isA<http.ClientException>()),
         );
+      },
+    );
+
+    test(
+      'close(force: true) after graceful close(force: false) cancels hung in-flight request',
+      () async {
+        final serverReceived = Completer<void>();
+        server.listen((req) {
+          if (!serverReceived.isCompleted) serverReceived.complete();
+        });
+
+        final inFlight = client.get(baseUri.resolve('/hung'));
+        await serverReceived.future;
+
+        // Graceful close leaves in-flight running; escalating to force: true cancels it.
+        client.close(force: false);
+        client.close(force: true);
+
+        await expectLater(inFlight, throwsA(isA<http.ClientException>()));
       },
     );
 

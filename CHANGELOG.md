@@ -1,3 +1,9 @@
+## 0.2.1
+
+- Fixed RFC 9110 handling for `304 Not Modified`, `204 No Content`, and `1xx` responses carrying a non-zero `Content-Length` header so zero-byte responses never trigger premature-EOF truncation errors (critical for conditional ETag caching behind CDNs and proxies).
+- Added transparent retry (up to 2 attempts) for buffered requests when WinHTTP reports `ERROR_WINHTTP_RESEND_REQUEST` (`12032`), improving reliability across NTLM/Negotiate corporate proxies and stale HTTP/2 `GOAWAY` resets.
+- Allowed calling `FluentClient.close(force: true)` after an earlier graceful `close(force: false)` to cancel any still-hanging in-flight requests cleanly.
+
 ## 0.2.0
 
 - **Breaking — Cohesive `Fluent*` public API:** Renamed public Dart types and source files to align cleanly with the `fluent_http` package name (mirroring `CupertinoClient`/`CupertinoWebSocket` and `CronetClient`):

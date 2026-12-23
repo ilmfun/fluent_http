@@ -15,7 +15,7 @@ Future<void> main() async {
 
   final client = FluentClient.fromConfiguration(
     const FluentConfiguration(
-      userAgent: 'fluent_http-example/0.2.0',
+      userAgent: 'fluent_http-example/1.0',
       enableHttp2: true,
       enableHttp3: true,
     ),

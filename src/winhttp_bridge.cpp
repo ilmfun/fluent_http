@@ -1202,7 +1202,8 @@ WINHTTP_BRIDGE_API void winhttp_session_close(int64_t session_handle,
 
   {
     std::lock_guard<std::mutex> lock(session->mu);
-    if (session->closed) return;
+    if (session->session_closed_emitted) return;
+    if (session->closed && cancel_active == 0) return;
     session->closed = true;
     if (cancel_active != 0) {
       active_reqs.reserve(session->requests.size());

@@ -1,5 +1,5 @@
 name: fluent_http
-version: 0.2.0
+version: 0.2.1
 description: >-
   Native Windows HTTP/1.1, HTTP/2, HTTP/3 (QUIC), and WebSocket client for Dart
   and Flutter powered by WinHTTP, Schannel TLS, and automatic OS proxy

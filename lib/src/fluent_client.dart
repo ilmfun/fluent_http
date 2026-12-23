@@ -223,6 +223,7 @@ class FluentClient extends BaseClient {
     var currentStreamingBody = streamingBody;
     var currentStreamTotalLength = streamTotalLength;
     var numRedirects = 0;
+    var resendAttempts = 0;
     final maxRedirects = request.followRedirects ? request.maxRedirects : 0;
 
     while (true) {
@@ -231,17 +232,32 @@ class FluentClient extends BaseClient {
         throw RequestAbortedException(initialUrl);
       }
 
-      final attempt = await _executeSingleRequest(
-        request: request,
-        url: currentUrl,
-        method: currentMethod,
-        headers: currentHeaders,
-        bufferedBody: currentBufferedBody,
-        streamingBody: currentStreamingBody,
-        streamTotalLength: currentStreamTotalLength,
-        abortCtrl: abortCtrl,
-        profile: profile,
-      );
+      final _SingleAttemptResult attempt;
+      try {
+        attempt = await _executeSingleRequest(
+          request: request,
+          url: currentUrl,
+          method: currentMethod,
+          headers: currentHeaders,
+          bufferedBody: currentBufferedBody,
+          streamingBody: currentStreamingBody,
+          streamTotalLength: currentStreamTotalLength,
+          abortCtrl: abortCtrl,
+          profile: profile,
+        );
+      } on FluentNetworkException catch (e) {
+        // WinHTTP signals ERROR_WINHTTP_RESEND_REQUEST (12032) after proxy
+        // auth challenges (NTLM/Negotiate) or stale HTTP/2 GOAWAY resets.
+        if (e.errorCode == WinHttpErrorCode.resendRequest &&
+            currentStreamingBody == null &&
+            resendAttempts < 2 &&
+            !abortCtrl.isAborted &&
+            !_session.isClosed) {
+          resendAttempts++;
+          continue;
+        }
+        rethrow;
+      }
 
       final isRedirectStatus = _isRedirectStatus(attempt.statusCode);
       final locationHeader = attempt.headers['location'];
@@ -405,6 +421,7 @@ class FluentClient extends BaseClient {
     var streamListening = false;
     var streamPaused = false;
     var abortedLocally = false;
+    var responseStatusCode = 0;
     int? expectedContentLength;
     final isHead = method.toUpperCase() == 'HEAD';
 
@@ -504,6 +521,7 @@ class FluentClient extends BaseClient {
             failRequest(parsed.error!);
             return;
           }
+          responseStatusCode = arg1;
           expectedContentLength = parsed.contentLength;
           headersCompleter.complete(
             _SingleAttemptResult(
@@ -544,7 +562,12 @@ class FluentClient extends BaseClient {
           receivedBytes = arg1;
           if (!bodyDone) {
             abortCtrl.clearHandler(onAbort);
+            final hasNoBodyStatus =
+                responseStatusCode == 204 ||
+                responseStatusCode == 304 ||
+                (responseStatusCode >= 100 && responseStatusCode < 200);
             if (!isHead &&
+                !hasNoBodyStatus &&
                 expectedContentLength != null &&
                 receivedBytes < expectedContentLength!) {
               failRequest(
