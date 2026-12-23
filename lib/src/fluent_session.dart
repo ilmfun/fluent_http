@@ -7,37 +7,38 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import 'fluent_configuration.dart';
+import 'fluent_exception.dart';
 import 'native_winhttp_bindings.dart';
-import 'winhttp_configuration.dart';
-import 'winhttp_exception.dart';
 
 /// Internal callback target for an active native HTTP request or WebSocket.
-typedef WinHttpEventHandler =
+typedef FluentEventHandler =
     void Function(int eventType, int arg1, int arg2, Uint8List? data);
 
 /// Manages a single native `HINTERNET` async WinHTTP session, its
 /// `NativeCallable.listener` dispatcher, and child operation routing.
-final class WinHttpSessionManager {
+final class FluentSessionManager {
   static int _nextTag = 1;
   static int _nextRequestId = 1;
 
-  final WinHttpConfiguration configuration;
+  final FluentConfiguration configuration;
   final int _sessionTag;
   late final int sessionHandle;
   late final bool isHttp2Supported;
   late final bool isHttp3Supported;
   late final NativeCallable<WinHttpBridgeCallbackNative> _nativeCallback;
 
-  final Map<int, WinHttpEventHandler> _handlers = {};
+  final Map<int, FluentEventHandler> _handlers = {};
   bool _closed = false;
   bool _nativeClosed = false;
 
-  WinHttpSessionManager(this.configuration) : _sessionTag = _nextTag++ {
+  FluentSessionManager(this.configuration) : _sessionTag = _nextTag++ {
     if (!Platform.isWindows) {
       throw UnsupportedError(
         'package:fluent_http is only supported on Windows.',
       );
     }
+    _validateConfiguration(configuration);
 
     _nativeCallback = NativeCallable<WinHttpBridgeCallbackNative>.listener(
       _onNativeEvent,
@@ -50,9 +51,9 @@ final class WinHttpSessionManager {
       final uaPtr = configuration.userAgent.toNativeUtf8(allocator: arena);
       cfg.ref.userAgent = uaPtr.cast<Char>();
       cfg.ref.proxyMode = switch (configuration.proxy.mode) {
-        WinHttpProxyMode.automatic => kWinHttpProxyAutomatic,
-        WinHttpProxyMode.direct => kWinHttpProxyDirect,
-        WinHttpProxyMode.named => kWinHttpProxyNamed,
+        FluentProxyMode.automatic => kWinHttpProxyAutomatic,
+        FluentProxyMode.direct => kWinHttpProxyDirect,
+        FluentProxyMode.named => kWinHttpProxyNamed,
       };
       final proxyName = configuration.proxy.proxyName;
       cfg.ref.proxyName = proxyName != null && proxyName.isNotEmpty
@@ -72,9 +73,9 @@ final class WinHttpSessionManager {
           ? 1
           : 0;
       cfg.ref.autoLogonPolicy = switch (configuration.autoLogonPolicy) {
-        WinHttpAutoLogonPolicy.onlyIfBypassProxy => kWinHttpAutoLogonMedium,
-        WinHttpAutoLogonPolicy.always => kWinHttpAutoLogonLow,
-        WinHttpAutoLogonPolicy.never => kWinHttpAutoLogonHigh,
+        FluentAutoLogonPolicy.onlyIfBypassProxy => kWinHttpAutoLogonMedium,
+        FluentAutoLogonPolicy.always => kWinHttpAutoLogonLow,
+        FluentAutoLogonPolicy.never => kWinHttpAutoLogonHigh,
       };
       cfg.ref.resolveTimeoutMs = configuration.resolveTimeout.inMilliseconds;
       cfg.ref.connectTimeoutMs = configuration.connectTimeout.inMilliseconds;
@@ -97,7 +98,7 @@ final class WinHttpSessionManager {
         final err = outErr.value;
         _nativeCallback.close();
         _nativeClosed = true;
-        throw WinHttpException(
+        throw FluentHttpException(
           'Failed to initialize WinHTTP session',
           Uri(),
           errorCode: err,
@@ -112,11 +113,65 @@ final class WinHttpSessionManager {
     sessionHandle = handle;
   }
 
+  static void _validateConfiguration(FluentConfiguration cfg) {
+    if (cfg.resolveTimeout < Duration.zero) {
+      throw ArgumentError.value(
+        cfg.resolveTimeout,
+        'resolveTimeout',
+        'must be >= Duration.zero',
+      );
+    }
+    if (cfg.connectTimeout < Duration.zero) {
+      throw ArgumentError.value(
+        cfg.connectTimeout,
+        'connectTimeout',
+        'must be >= Duration.zero',
+      );
+    }
+    if (cfg.sendTimeout < Duration.zero) {
+      throw ArgumentError.value(
+        cfg.sendTimeout,
+        'sendTimeout',
+        'must be >= Duration.zero',
+      );
+    }
+    if (cfg.receiveTimeout < Duration.zero) {
+      throw ArgumentError.value(
+        cfg.receiveTimeout,
+        'receiveTimeout',
+        'must be >= Duration.zero',
+      );
+    }
+    final maxConns = cfg.maxConnectionsPerServer;
+    if (maxConns != null && maxConns <= 0) {
+      throw ArgumentError.value(
+        maxConns,
+        'maxConnectionsPerServer',
+        'must be positive when provided',
+      );
+    }
+    if (cfg.readBufferSize <= 0) {
+      throw ArgumentError.value(
+        cfg.readBufferSize,
+        'readBufferSize',
+        'must be positive',
+      );
+    }
+    if (cfg.proxy.mode == FluentProxyMode.named &&
+        (cfg.proxy.proxyName == null || cfg.proxy.proxyName!.trim().isEmpty)) {
+      throw ArgumentError.value(
+        cfg.proxy.proxyName,
+        'proxy.proxyName',
+        'must be non-empty when using FluentProxyMode.named',
+      );
+    }
+  }
+
   bool get isClosed => _closed;
 
   int allocateOperationId() => _nextRequestId++;
 
-  void registerHandler(int operationId, WinHttpEventHandler handler) {
+  void registerHandler(int operationId, FluentEventHandler handler) {
     _handlers[operationId] = handler;
     _syncIsolateLiveness();
   }
@@ -183,10 +238,10 @@ final class WinHttpSessionManager {
   }
 }
 
-WinHttpProtocol protocolFromBridgeCode(int code) => switch (code) {
-  kWinHttpProtoHttp1_0 => WinHttpProtocol.http1_0,
-  kWinHttpProtoHttp1_1 => WinHttpProtocol.http1_1,
-  kWinHttpProtoHttp2 => WinHttpProtocol.http2,
-  kWinHttpProtoHttp3 => WinHttpProtocol.http3,
-  _ => WinHttpProtocol.unknown,
+FluentProtocol protocolFromBridgeCode(int code) => switch (code) {
+  kWinHttpProtoHttp1_0 => FluentProtocol.http1_0,
+  kWinHttpProtoHttp1_1 => FluentProtocol.http1_1,
+  kWinHttpProtoHttp2 => FluentProtocol.http2,
+  kWinHttpProtoHttp3 => FluentProtocol.http3,
+  _ => FluentProtocol.unknown,
 };

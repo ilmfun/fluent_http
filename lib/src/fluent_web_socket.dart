@@ -10,19 +10,19 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:web_socket/web_socket.dart';
 
+import 'fluent_configuration.dart';
+import 'fluent_session.dart';
 import 'native_winhttp_bindings.dart';
-import 'winhttp_configuration.dart';
-import 'winhttp_session.dart';
 
 /// Exception thrown when a native WinHTTP WebSocket operation fails.
-class WinHttpWebSocketException extends WebSocketException {
+class FluentWebSocketException extends WebSocketException {
   /// Underlying Win32 / WinHTTP error code.
   final int errorCode;
 
-  WinHttpWebSocketException(super.message, {required this.errorCode});
+  FluentWebSocketException(super.message, {required this.errorCode});
 
   @override
-  String toString() => 'WinHttpWebSocketException: $message [code=$errorCode]';
+  String toString() => 'FluentWebSocketException: $message [code=$errorCode]';
 }
 
 final class _QueuedWsSend {
@@ -43,10 +43,10 @@ final class _QueuedWsSend {
 /// Mirrors `CupertinoWebSocket` from `package:cupertino_http` and implements
 /// Dart's standard `package:web_socket` [WebSocket] interface (adaptable to
 /// `package:web_socket_channel` via `AdapterWebSocketChannel`).
-class WinHttpWebSocket implements WebSocket {
+class FluentWebSocket implements WebSocket {
   static int _nextSendId = 1;
 
-  final WinHttpSessionManager _session;
+  final FluentSessionManager _session;
   final bool _ownsSession;
   final int _wsId;
 
@@ -67,8 +67,8 @@ class WinHttpWebSocket implements WebSocket {
   bool _closed = false;
   final Completer<void> _closedCompleter = Completer<void>();
 
-  WinHttpWebSocket._({
-    required WinHttpSessionManager session,
+  FluentWebSocket._({
+    required FluentSessionManager session,
     required bool ownsSession,
     required int wsId,
     required this.protocol,
@@ -98,11 +98,11 @@ class WinHttpWebSocket implements WebSocket {
   }
 
   /// Opens a native WinHTTP WebSocket connection to [url] (`ws://` or `wss://`).
-  static Future<WinHttpWebSocket> connect(
+  static Future<FluentWebSocket> connect(
     Uri url, {
     Iterable<String>? protocols,
     Map<String, String>? headers,
-    WinHttpConfiguration? configuration,
+    FluentConfiguration? configuration,
   }) async {
     final scheme = url.scheme.toLowerCase();
     if (scheme != 'ws' && scheme != 'wss') {
@@ -116,12 +116,64 @@ class WinHttpWebSocket implements WebSocket {
       throw ArgumentError.value(url, 'url', 'host cannot be empty');
     }
 
-    final session = WinHttpSessionManager(
-      configuration ?? const WinHttpConfiguration.defaultConfiguration(),
+    final headerBuf = StringBuffer();
+    if (headers != null) {
+      for (final entry in headers.entries) {
+        if (entry.key.trim().isEmpty ||
+            entry.key.contains(':') ||
+            entry.key.contains('\r') ||
+            entry.key.contains('\n')) {
+          throw ArgumentError.value(
+            entry.key,
+            'headers',
+            'invalid HTTP header name',
+          );
+        }
+        if (entry.value.contains('\r') || entry.value.contains('\n')) {
+          throw ArgumentError.value(
+            entry.value,
+            'headers',
+            'header value for "${entry.key}" cannot contain CR/LF',
+          );
+        }
+        headerBuf
+          ..write(entry.key)
+          ..write(': ')
+          ..write(entry.value)
+          ..write('\r\n');
+      }
+    }
+
+    if (protocols != null) {
+      final protoList = <String>[];
+      for (final p in protocols) {
+        final trimmed = p.trim();
+        if (trimmed.isEmpty) continue;
+        if (trimmed.contains('\r') ||
+            trimmed.contains('\n') ||
+            trimmed.contains(',')) {
+          throw ArgumentError.value(
+            p,
+            'protocols',
+            'invalid WebSocket subprotocol token',
+          );
+        }
+        protoList.add(trimmed);
+      }
+      if (protoList.isNotEmpty) {
+        headerBuf
+          ..write('Sec-WebSocket-Protocol: ')
+          ..write(protoList.join(', '))
+          ..write('\r\n');
+      }
+    }
+
+    final session = FluentSessionManager(
+      configuration ?? const FluentConfiguration.defaultConfiguration(),
     );
     final wsId = session.allocateOperationId();
-    final readyCompleter = Completer<WinHttpWebSocket>();
-    WinHttpWebSocket? activeSocket;
+    final readyCompleter = Completer<FluentWebSocket>();
+    FluentWebSocket? activeSocket;
 
     session.registerHandler(wsId, (eventType, arg1, arg2, data) {
       if (eventType == kWinHttpEventWsOpened) {
@@ -129,7 +181,7 @@ class WinHttpWebSocket implements WebSocket {
         final negotiated = data == null
             ? ''
             : utf8.decode(data, allowMalformed: true).trim();
-        final ws = WinHttpWebSocket._(
+        final ws = FluentWebSocket._(
           session: session,
           ownsSession: true,
           wsId: wsId,
@@ -149,7 +201,7 @@ class WinHttpWebSocket implements WebSocket {
       if (eventType == kWinHttpEventWsError) {
         if (!readyCompleter.isCompleted) {
           readyCompleter.completeError(
-            WinHttpWebSocketException(
+            FluentWebSocketException(
               'WebSocket handshake failed (code=$arg1, status=$arg2)',
               errorCode: arg1,
             ),
@@ -158,7 +210,7 @@ class WinHttpWebSocket implements WebSocket {
       } else if (eventType == kWinHttpEventWsClosed) {
         if (!readyCompleter.isCompleted) {
           readyCompleter.completeError(
-            WinHttpWebSocketException(
+            FluentWebSocketException(
               'WebSocket closed before handshake completed',
               errorCode: 0,
             ),
@@ -167,24 +219,6 @@ class WinHttpWebSocket implements WebSocket {
         session.close(cancelActive: true);
       }
     });
-
-    final headerBuf = StringBuffer();
-    headers?.forEach((k, v) {
-      headerBuf
-        ..write(k)
-        ..write(': ')
-        ..write(v)
-        ..write('\r\n');
-    });
-    if (protocols != null) {
-      final protoList = protocols.where((p) => p.trim().isNotEmpty).toList();
-      if (protoList.isNotEmpty) {
-        headerBuf
-          ..write('Sec-WebSocket-Protocol: ')
-          ..write(protoList.join(', '))
-          ..write('\r\n');
-      }
-    }
 
     final isWss = scheme == 'wss';
     final port = url.hasPort ? url.port : (isWss ? 443 : 80);
@@ -212,7 +246,7 @@ class WinHttpWebSocket implements WebSocket {
     if (rc != 0) {
       session.unregisterHandler(wsId);
       session.close(cancelActive: true);
-      throw WinHttpWebSocketException(
+      throw FluentWebSocketException(
         'Failed to start WebSocket connection',
         errorCode: rc,
       );

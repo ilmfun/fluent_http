@@ -13,9 +13,9 @@ Future<void> main() async {
     return;
   }
 
-  final client = WinHttpClient.fromConfiguration(
-    const WinHttpConfiguration(
-      userAgent: 'fluent_http-example/0.1.0',
+  final client = FluentClient.fromConfiguration(
+    const FluentConfiguration(
+      userAgent: 'fluent_http-example/0.2.0',
       enableHttp2: true,
       enableHttp3: true,
     ),

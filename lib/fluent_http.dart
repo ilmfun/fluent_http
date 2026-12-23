@@ -13,13 +13,13 @@
 ///
 /// ```dart
 /// import 'dart:io';
+/// import 'package:fluent_http/fluent_http.dart';
 /// import 'package:http/http.dart';
 /// import 'package:http/io_client.dart';
-/// import 'package:fluent_http/fluent_http.dart';
 ///
 /// Client createHttpClient() {
 ///   if (Platform.isWindows) {
-///     return WinHttpClient.defaultConfiguration();
+///     return FluentClient.defaultConfiguration();
 ///   }
 ///   return IOClient(HttpClient());
 /// }
@@ -29,21 +29,21 @@ library;
 import 'package:http/http.dart';
 import 'package:web_socket/web_socket.dart';
 
-export 'src/winhttp_client.dart' show WinHttpClient, WinHttpStreamedResponse;
-export 'src/winhttp_configuration.dart'
+export 'src/fluent_client.dart' show FluentClient, FluentStreamedResponse;
+export 'src/fluent_configuration.dart'
     show
-        WinHttpAutoLogonPolicy,
-        WinHttpConfiguration,
-        WinHttpProtocol,
-        WinHttpProxyConfiguration,
-        WinHttpProxyMode;
-export 'src/winhttp_exception.dart'
+        FluentAutoLogonPolicy,
+        FluentConfiguration,
+        FluentProtocol,
+        FluentProxyConfiguration,
+        FluentProxyMode;
+export 'src/fluent_exception.dart'
     show
-        WinHttpErrorCode,
-        WinHttpException,
-        WinHttpNetworkException,
-        WinHttpProtocolException,
-        WinHttpTimeoutException,
-        WinHttpTlsException;
-export 'src/winhttp_web_socket.dart'
-    show WinHttpWebSocket, WinHttpWebSocketException;
+        FluentHttpException,
+        FluentNetworkException,
+        FluentProtocolException,
+        FluentTimeoutException,
+        FluentTlsException,
+        WinHttpErrorCode;
+export 'src/fluent_web_socket.dart'
+    show FluentWebSocket, FluentWebSocketException;

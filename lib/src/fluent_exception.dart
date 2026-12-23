@@ -56,8 +56,8 @@ abstract final class WinHttpErrorCode {
   static const int clientH3Downgrade = 12191;
 }
 
-/// Base exception thrown for WinHTTP transport errors.
-class WinHttpException extends ClientException {
+/// Base exception thrown for `fluent_http` WinHTTP transport errors.
+class FluentHttpException extends ClientException {
   /// Raw Win32 / WinHTTP error code (e.g. `12029` for `ERROR_WINHTTP_CANNOT_CONNECT`).
   final int errorCode;
 
@@ -71,7 +71,7 @@ class WinHttpException extends ClientException {
   /// protocol tier may succeed.
   final bool isImmediatelyRetryable;
 
-  WinHttpException(
+  FluentHttpException(
     super.message,
     Uri super.uri, {
     required this.errorCode,
@@ -83,13 +83,13 @@ class WinHttpException extends ClientException {
   @override
   String toString() {
     final name = errorName != null ? ' ($errorName)' : '';
-    return 'WinHttpException: $message [code=$errorCode$name], uri=$uri';
+    return 'FluentHttpException: $message [code=$errorCode$name], uri=$uri';
   }
 }
 
 /// Network-level failure reported by WinHTTP (DNS, TCP/QUIC connect, socket
 /// reset, proxy failure, or timeout).
-class WinHttpNetworkException extends WinHttpException {
+class FluentNetworkException extends FluentHttpException {
   /// True when DNS host resolution failed (`ERROR_WINHTTP_NAME_NOT_RESOLVED`).
   bool get isNameResolutionError =>
       errorCode == WinHttpErrorCode.nameNotResolved;
@@ -100,7 +100,7 @@ class WinHttpNetworkException extends WinHttpException {
       errorCode == WinHttpErrorCode.unableToDownloadScript ||
       errorCode == WinHttpErrorCode.badAutoProxyScript;
 
-  WinHttpNetworkException(
+  FluentNetworkException(
     super.message,
     super.uri, {
     required super.errorCode,
@@ -112,13 +112,13 @@ class WinHttpNetworkException extends WinHttpException {
   @override
   String toString() {
     final name = errorName != null ? ' ($errorName)' : '';
-    return 'WinHttpNetworkException: $message [code=$errorCode$name], uri=$uri';
+    return 'FluentNetworkException: $message [code=$errorCode$name], uri=$uri';
   }
 }
 
 /// Timeout error reported by WinHTTP (`ERROR_WINHTTP_TIMEOUT`).
-class WinHttpTimeoutException extends WinHttpNetworkException {
-  WinHttpTimeoutException(
+class FluentTimeoutException extends FluentNetworkException {
+  FluentTimeoutException(
     super.message,
     super.uri, {
     super.errorCode = WinHttpErrorCode.timeout,
@@ -128,12 +128,12 @@ class WinHttpTimeoutException extends WinHttpNetworkException {
 
   @override
   String toString() =>
-      'WinHttpTimeoutException: $message [code=$errorCode], uri=$uri';
+      'FluentTimeoutException: $message [code=$errorCode], uri=$uri';
 }
 
 /// TLS / Schannel certificate or handshake failure reported by WinHTTP.
-class WinHttpTlsException extends WinHttpException {
-  WinHttpTlsException(
+class FluentTlsException extends FluentHttpException {
+  FluentTlsException(
     super.message,
     super.uri, {
     required super.errorCode,
@@ -144,12 +144,12 @@ class WinHttpTlsException extends WinHttpException {
   @override
   String toString() {
     final name = errorName != null ? ' ($errorName)' : '';
-    return 'WinHttpTlsException: $message [code=$errorCode$name], uri=$uri';
+    return 'FluentTlsException: $message [code=$errorCode$name], uri=$uri';
   }
 }
 
 /// HTTP/2 or HTTP/3 (QUIC) protocol-level failure reported by WinHTTP.
-class WinHttpProtocolException extends WinHttpException {
+class FluentProtocolException extends FluentHttpException {
   /// True when the error relates to HTTP/3 or QUIC downgrade/handshake.
   bool get isQuicError => errorCode == WinHttpErrorCode.clientH3Downgrade;
 
@@ -158,7 +158,7 @@ class WinHttpProtocolException extends WinHttpException {
       errorCode == WinHttpErrorCode.clientH2Downgrade ||
       errorCode == WinHttpErrorCode.protocolError;
 
-  WinHttpProtocolException(
+  FluentProtocolException(
     super.message,
     super.uri, {
     required super.errorCode,
@@ -169,11 +169,11 @@ class WinHttpProtocolException extends WinHttpException {
   @override
   String toString() {
     final name = errorName != null ? ' ($errorName)' : '';
-    return 'WinHttpProtocolException: $message [code=$errorCode$name], uri=$uri';
+    return 'FluentProtocolException: $message [code=$errorCode$name], uri=$uri';
   }
 }
 
-/// Maps a Win32 / WinHTTP error code to a structured [WinHttpException]
+/// Maps a Win32 / WinHTTP error code to a structured [FluentHttpException]
 /// subclass (or [RequestAbortedException] when cancelled).
 ClientException mapWinHttpError(
   int errorCode,
@@ -189,7 +189,7 @@ ClientException mapWinHttpError(
 
   switch (errorCode) {
     case WinHttpErrorCode.timeout:
-      return WinHttpTimeoutException(
+      return FluentTimeoutException(
         description,
         uri,
         errorCode: errorCode,
@@ -204,7 +204,7 @@ ClientException mapWinHttpError(
     case WinHttpErrorCode.autoProxyServiceError:
     case WinHttpErrorCode.unableToDownloadScript:
     case WinHttpErrorCode.badAutoProxyScript:
-      return WinHttpNetworkException(
+      return FluentNetworkException(
         description,
         uri,
         errorCode: errorCode,
@@ -222,7 +222,7 @@ ClientException mapWinHttpError(
     case WinHttpErrorCode.secureCertRevoked:
     case WinHttpErrorCode.secureCertRevFailed:
     case WinHttpErrorCode.secureFailureProxy:
-      return WinHttpTlsException(
+      return FluentTlsException(
         description,
         uri,
         errorCode: errorCode,
@@ -233,7 +233,7 @@ ClientException mapWinHttpError(
     case WinHttpErrorCode.protocolError:
     case WinHttpErrorCode.clientH2Downgrade:
     case WinHttpErrorCode.clientH3Downgrade:
-      return WinHttpProtocolException(
+      return FluentProtocolException(
         description,
         uri,
         errorCode: errorCode,
@@ -242,7 +242,7 @@ ClientException mapWinHttpError(
       );
 
     default:
-      return WinHttpException(
+      return FluentHttpException(
         description,
         uri,
         errorCode: errorCode,

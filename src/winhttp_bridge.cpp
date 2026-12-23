@@ -654,10 +654,14 @@ struct WinHttpWsCtx {
   bool close_initiated = false;
   bool recv_in_flight = false;
   bool send_in_flight = false;
+  bool local_shutdown_requested = false;
+  bool shutdown_complete = false;
+  bool peer_close_received = false;
   int64_t pending_send_id = 0;
 
   std::vector<uint8_t> send_buf;
   std::vector<uint8_t> recv_buf;
+  std::vector<char> close_reason_buf;
 
   void CloseAllHandles() {
     HINTERNET req = nullptr;
@@ -810,18 +814,43 @@ void CALLBACK WsCallback(HINTERNET h_internet,
 
       HINTERNET h_ws = nullptr;
       uint8_t* payload = nullptr;
+      bool was_local_shutdown = false;
+      bool close_handles_now = false;
+      bool drain_next_frame = false;
+      uint8_t* drain_ptr = nullptr;
+      DWORD drain_len = 0;
       {
         std::lock_guard<std::mutex> lock(ctx->mu);
         ctx->recv_in_flight = false;
         if (ctx->cancelled) return;
         h_ws = ctx->h_ws;
-        if (buf_type != WINHTTP_WEB_SOCKET_CLOSE_BUFFER_TYPE && bytes > 0 &&
-            bytes <= ctx->recv_buf.size()) {
+        was_local_shutdown = ctx->local_shutdown_requested;
+        if (buf_type == WINHTTP_WEB_SOCKET_CLOSE_BUFFER_TYPE) {
+          ctx->peer_close_received = true;
+          if (ctx->local_shutdown_requested && ctx->shutdown_complete) {
+            close_handles_now = true;
+          }
+        } else if (ctx->local_shutdown_requested) {
+          // Local shutdown already sent; discard remaining in-flight frames
+          // until the server's close frame arrives (RFC 6455 §7.1.2).
+          if (h_ws != nullptr && !ctx->recv_in_flight) {
+            ctx->recv_in_flight = true;
+            drain_next_frame = true;
+            drain_ptr = ctx->recv_buf.data();
+            drain_len = static_cast<DWORD>(ctx->recv_buf.size());
+          }
+        } else if (bytes > 0 && bytes <= ctx->recv_buf.size()) {
           payload = AllocCopyBytes(ctx->recv_buf.data(), bytes);
         }
       }
 
       if (buf_type == WINHTTP_WEB_SOCKET_CLOSE_BUFFER_TYPE) {
+        if (was_local_shutdown) {
+          if (close_handles_now) {
+            ctx->CloseAllHandles();
+          }
+          break;
+        }
         USHORT close_code = 1005;
         char reason_buf[128] = {};
         DWORD reason_len = 0;
@@ -834,6 +863,15 @@ void CALLBACK WsCallback(HINTERNET h_internet,
         ctx->session->Emit(ctx->ws_id, WINHTTP_BRIDGE_EVENT_WS_CLOSE_RECEIVED,
                            static_cast<int64_t>(close_code), 0, reason_copy,
                            static_cast<int32_t>(reason_len));
+        break;
+      }
+
+      if (drain_next_frame) {
+        const DWORD drain_rc = ::WinHttpWebSocketReceive(
+            h_ws, drain_ptr, drain_len, nullptr, nullptr);
+        if (drain_rc != NO_ERROR) {
+          ctx->CloseAllHandles();
+        }
         break;
       }
 
@@ -875,6 +913,21 @@ void CALLBACK WsCallback(HINTERNET h_internet,
       if (send_id != 0) {
         ctx->session->Emit(ctx->ws_id, WINHTTP_BRIDGE_EVENT_WS_SEND_COMPLETE,
                            send_id, 0, nullptr, 0);
+      }
+      break;
+    }
+
+    case WINHTTP_CALLBACK_STATUS_SHUTDOWN_COMPLETE: {
+      bool should_close = false;
+      {
+        std::lock_guard<std::mutex> lock(ctx->mu);
+        ctx->shutdown_complete = true;
+        if (ctx->peer_close_received || !ctx->recv_in_flight) {
+          should_close = true;
+        }
+      }
+      if (should_close) {
+        ctx->CloseAllHandles();
       }
       break;
     }
@@ -1444,6 +1497,7 @@ WINHTTP_BRIDGE_API uint32_t winhttp_request_finish_body(int64_t session_handle,
 
   HINTERNET h_req = nullptr;
   bool send_final_chunk = false;
+  const uint8_t* final_chunk_ptr = nullptr;
   {
     std::lock_guard<std::mutex> lock(ctx->mu);
     if (ctx->cancelled || ctx->h_request == nullptr) {
@@ -1456,11 +1510,13 @@ WINHTTP_BRIDGE_API uint32_t winhttp_request_finish_body(int64_t session_handle,
       ctx->write_in_flight = true;
       static constexpr char kLastChunk[] = "0\r\n\r\n";
       ctx->write_buf.assign(kLastChunk, kLastChunk + 5);
+      final_chunk_ptr = ctx->write_buf.data();
     }
   }
 
   if (send_final_chunk) {
-    if (!::WinHttpWriteData(h_req, ctx->write_buf.data(), 5, nullptr)) {
+    if (!::WinHttpWriteData(h_req, const_cast<uint8_t*>(final_chunk_ptr), 5,
+                            nullptr)) {
       const DWORD err = ::GetLastError();
       ctx->FailAndClose(err, 0);
       return err;
@@ -1581,6 +1637,18 @@ WINHTTP_BRIDGE_API uint32_t winhttp_ws_connect(int64_t session_handle,
   DWORD logon_policy = session->auto_logon_policy;
   ::WinHttpSetOption(h_req, WINHTTP_OPTION_AUTOLOGON_POLICY, &logon_policy,
                      sizeof(logon_policy));
+
+  if (!session->enable_cookies) {
+    DWORD disable_cookies = WINHTTP_DISABLE_COOKIES;
+    ::WinHttpSetOption(h_req, WINHTTP_OPTION_DISABLE_FEATURE, &disable_cookies,
+                       sizeof(disable_cookies));
+  }
+
+  if (is_wss != 0 && session->enable_tls_revocation) {
+    DWORD enable_revocation = WINHTTP_ENABLE_SSL_REVOCATION;
+    ::WinHttpSetOption(h_req, WINHTTP_OPTION_ENABLE_FEATURE, &enable_revocation,
+                       sizeof(enable_revocation));
+  }
 
   if (!::WinHttpSetOption(h_req, WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET, nullptr,
                           0)) {
@@ -1749,19 +1817,37 @@ WINHTTP_BRIDGE_API uint32_t winhttp_ws_close(int64_t session_handle,
   }
 
   HINTERNET h_ws = nullptr;
-  {
-    std::lock_guard<std::mutex> lock(ctx->mu);
-    if (ctx->cancelled || ctx->h_ws == nullptr) return 0;
-    h_ws = ctx->h_ws;
-  }
-
+  char* reason_ptr = nullptr;
+  bool use_shutdown = false;
   const DWORD safe_len =
       (reason_utf8 != nullptr && reason_len > 0)
           ? static_cast<DWORD>(std::min<int32_t>(reason_len, 123))
           : 0;
-  const DWORD rc = ::WinHttpWebSocketClose(
-      h_ws, status_code,
-      safe_len > 0 ? const_cast<char*>(reason_utf8) : nullptr, safe_len);
+  {
+    std::lock_guard<std::mutex> lock(ctx->mu);
+    if (ctx->cancelled || ctx->h_ws == nullptr) return 0;
+    h_ws = ctx->h_ws;
+    ctx->local_shutdown_requested = true;
+    // WinHttpWebSocketClose cannot run concurrently with an active
+    // WinHttpWebSocketReceive (returns ERROR_INVALID_OPERATION) and would wait
+    // for a second close frame if the peer already sent one. Use
+    // WinHttpWebSocketShutdown in both cases; use WinHttpWebSocketClose only
+    // when neither a receive nor a peer close has occurred.
+    use_shutdown = ctx->recv_in_flight || ctx->peer_close_received;
+    if (safe_len > 0) {
+      // Both WinHttpWebSocketShutdown and WinHttpWebSocketClose are async;
+      // persist the reason buffer inside ctx until HANDLE_CLOSING.
+      ctx->close_reason_buf.assign(reason_utf8, reason_utf8 + safe_len);
+      reason_ptr = ctx->close_reason_buf.data();
+    } else {
+      ctx->close_reason_buf.clear();
+    }
+  }
+
+  const DWORD rc =
+      use_shutdown
+          ? ::WinHttpWebSocketShutdown(h_ws, status_code, reason_ptr, safe_len)
+          : ::WinHttpWebSocketClose(h_ws, status_code, reason_ptr, safe_len);
   if (rc != NO_ERROR) {
     ctx->CloseAllHandles();
     return rc;

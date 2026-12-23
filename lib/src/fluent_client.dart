@@ -12,10 +12,10 @@ import 'package:ffi/ffi.dart';
 import 'package:http/http.dart';
 import 'package:http_profile/http_profile.dart';
 
+import 'fluent_configuration.dart';
+import 'fluent_exception.dart';
+import 'fluent_session.dart';
 import 'native_winhttp_bindings.dart';
-import 'winhttp_configuration.dart';
-import 'winhttp_exception.dart';
-import 'winhttp_session.dart';
 
 final _digitRegex = RegExp(r'^\d+$');
 
@@ -38,15 +38,15 @@ const _requestBodyHeaders = <String>{
   'content-type',
 };
 
-/// An HTTP response returned by [WinHttpClient], carrying the final URL after
+/// An HTTP response returned by [FluentClient], carrying the final URL after
 /// redirects and the protocol negotiated by WinHTTP.
-class WinHttpStreamedResponse extends StreamedResponse
+class FluentStreamedResponse extends StreamedResponse
     implements BaseResponseWithUrl {
   @override
   final Uri url;
 
   /// The HTTP protocol negotiated with the server (`http/1.1`, `h2`, `h3`).
-  final WinHttpProtocol protocol;
+  final FluentProtocol protocol;
 
   /// Standard ALPN protocol identifier string (for example `'h3'`, `'h2'`,
   /// `'http/1.1'`).
@@ -57,7 +57,7 @@ class WinHttpStreamedResponse extends StreamedResponse
   /// Number of response body bytes received from WinHTTP so far.
   int get receivedByteCount => _receivedByteCountReader();
 
-  WinHttpStreamedResponse._(
+  FluentStreamedResponse._(
     super.stream,
     super.statusCode, {
     required this.url,
@@ -83,7 +83,7 @@ class WinHttpStreamedResponse extends StreamedResponse
 /// import 'package:fluent_http/fluent_http.dart';
 ///
 /// Future<void> main() async {
-///   final client = WinHttpClient.defaultConfiguration();
+///   final client = FluentClient.defaultConfiguration();
 ///   try {
 ///     final response = await client.get(Uri.https('example.com', '/'));
 ///     print('Status: ${response.statusCode}');
@@ -92,25 +92,24 @@ class WinHttpStreamedResponse extends StreamedResponse
 ///   }
 /// }
 /// ```
-class WinHttpClient extends BaseClient {
-  final WinHttpSessionManager _session;
+class FluentClient extends BaseClient {
+  final FluentSessionManager _session;
 
-  WinHttpClient._(this._session);
+  FluentClient._(this._session);
 
-  /// Creates a [WinHttpClient] using [WinHttpConfiguration.defaultConfiguration].
-  factory WinHttpClient.defaultConfiguration() =>
-      WinHttpClient.fromConfiguration(
-        const WinHttpConfiguration.defaultConfiguration(),
-      );
+  /// Creates a [FluentClient] using [FluentConfiguration.defaultConfiguration].
+  factory FluentClient.defaultConfiguration() => FluentClient.fromConfiguration(
+    const FluentConfiguration.defaultConfiguration(),
+  );
 
-  /// Creates a [WinHttpClient] with the given [configuration].
-  factory WinHttpClient.fromConfiguration(WinHttpConfiguration configuration) {
-    final session = WinHttpSessionManager(configuration);
-    return WinHttpClient._(session);
+  /// Creates a [FluentClient] with the given [configuration].
+  factory FluentClient.fromConfiguration(FluentConfiguration configuration) {
+    final session = FluentSessionManager(configuration);
+    return FluentClient._(session);
   }
 
   /// Active configuration used by this client.
-  WinHttpConfiguration get configuration => _session.configuration;
+  FluentConfiguration get configuration => _session.configuration;
 
   /// Whether HTTP/2 was successfully enabled on the underlying WinHTTP session.
   bool get isHttp2Supported => _session.isHttp2Supported;
@@ -142,7 +141,7 @@ class WinHttpClient extends BaseClient {
       );
 
   @override
-  Future<WinHttpStreamedResponse> send(BaseRequest request) async {
+  Future<FluentStreamedResponse> send(BaseRequest request) async {
     if (_session.isClosed) {
       throw ClientException(
         'HTTP request failed. Client is already closed.',
@@ -174,7 +173,7 @@ class WinHttpClient extends BaseClient {
     final profile = _createProfile(request);
     profile?.connectionInfo = {
       'package': 'package:fluent_http',
-      'client': 'WinHttpClient',
+      'client': 'FluentClient',
       'configuration': configuration.toString(),
       'http2Enabled': isHttp2Supported,
       'http3Enabled': isHttp3Supported,
@@ -257,7 +256,7 @@ class WinHttpClient extends BaseClient {
             ..reasonPhrase = attempt.reasonPhrase
             ..startTime = DateTime.now()
             ..statusCode = attempt.statusCode;
-          return WinHttpStreamedResponse._(
+          return FluentStreamedResponse._(
             attempt.stream,
             attempt.statusCode,
             url: currentUrl,
@@ -369,7 +368,7 @@ class WinHttpClient extends BaseClient {
         ..startTime = DateTime.now()
         ..statusCode = attempt.statusCode;
 
-      return WinHttpStreamedResponse._(
+      return FluentStreamedResponse._(
         finalStream,
         attempt.statusCode,
         url: currentUrl,
@@ -799,6 +798,9 @@ class WinHttpClient extends BaseClient {
 
   static void _validateHeaders(Map<String, String> headers, Uri uri) {
     for (final entry in headers.entries) {
+      if (entry.key.trim().isEmpty || entry.key.contains(':')) {
+        throw ClientException('Invalid HTTP header name "${entry.key}".', uri);
+      }
       if (entry.key.contains('\r') || entry.key.contains('\n')) {
         throw ClientException('Invalid header name containing CR/LF.', uri);
       }
@@ -1012,7 +1014,7 @@ final class _SingleAttemptResult {
   final String? reasonPhrase;
   final Map<String, String> headers;
   final int? contentLength;
-  final WinHttpProtocol protocol;
+  final FluentProtocol protocol;
   final Stream<Uint8List> stream;
   final int Function() receivedByteCountReader;
   final void Function() abortForRedirect;

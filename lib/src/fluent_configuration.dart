@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file for details.
 
 /// HTTP protocol version negotiated by WinHTTP for a response.
-enum WinHttpProtocol {
+enum FluentProtocol {
   /// Protocol could not be determined.
   unknown('unknown'),
 
@@ -22,13 +22,14 @@ enum WinHttpProtocol {
   /// `'http/1.1'`).
   final String alpnName;
 
-  const WinHttpProtocol(this.alpnName);
+  const FluentProtocol(this.alpnName);
 }
 
 /// Strategy used by WinHTTP to resolve HTTP/HTTPS proxies.
-enum WinHttpProxyMode {
-  /// Uses Windows' native automatic proxy detection (`WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY`),
-  /// seamlessly honoring WinINet manual proxy settings, PAC scripts, and WPAD.
+enum FluentProxyMode {
+  /// Uses Windows' native automatic proxy detection
+  /// (`WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY`), seamlessly honoring WinINet
+  /// manual proxy settings, PAC scripts, and WPAD.
   automatic,
 
   /// Connects directly to all origins, bypassing system proxy settings.
@@ -39,49 +40,49 @@ enum WinHttpProxyMode {
   named,
 }
 
-/// Proxy configuration for [WinHttpConfiguration].
-final class WinHttpProxyConfiguration {
+/// Proxy configuration for [FluentConfiguration].
+final class FluentProxyConfiguration {
   /// How WinHTTP resolves proxies for outgoing connections.
-  final WinHttpProxyMode mode;
+  final FluentProxyMode mode;
 
-  /// Explicit proxy string used when [mode] is [WinHttpProxyMode.named].
+  /// Explicit proxy string used when [mode] is [FluentProxyMode.named].
   final String? proxyName;
 
   /// Semicolon-separated proxy bypass list used when [mode] is
-  /// [WinHttpProxyMode.named] (for example `'<local>;*.internal.corp'`).
+  /// [FluentProxyMode.named] (for example `'<local>;*.internal.corp'`).
   final String? bypassList;
 
   /// Uses Windows' automatic OS proxy / PAC / WPAD configuration.
-  const WinHttpProxyConfiguration.automatic()
-    : mode = WinHttpProxyMode.automatic,
+  const FluentProxyConfiguration.automatic()
+    : mode = FluentProxyMode.automatic,
       proxyName = null,
       bypassList = null;
 
   /// Connects directly without using any proxy.
-  const WinHttpProxyConfiguration.direct()
-    : mode = WinHttpProxyMode.direct,
+  const FluentProxyConfiguration.direct()
+    : mode = FluentProxyMode.direct,
       proxyName = null,
       bypassList = null;
 
   /// Connects through a named proxy server with an optional bypass list.
-  const WinHttpProxyConfiguration.named(String proxy, {String? bypass})
-    : mode = WinHttpProxyMode.named,
+  const FluentProxyConfiguration.named(String proxy, {String? bypass})
+    : mode = FluentProxyMode.named,
       proxyName = proxy,
       bypassList = bypass;
 
   @override
   String toString() => switch (mode) {
-    WinHttpProxyMode.automatic => 'WinHttpProxyConfiguration.automatic()',
-    WinHttpProxyMode.direct => 'WinHttpProxyConfiguration.direct()',
-    WinHttpProxyMode.named =>
-      'WinHttpProxyConfiguration.named($proxyName, bypass: $bypassList)',
+    FluentProxyMode.automatic => 'FluentProxyConfiguration.automatic()',
+    FluentProxyMode.direct => 'FluentProxyConfiguration.direct()',
+    FluentProxyMode.named =>
+      'FluentProxyConfiguration.named($proxyName, bypass: $bypassList)',
   };
 }
 
 /// Controls when WinHTTP automatically sends Windows Integrated Authentication
 /// (NTLM / Negotiate / Kerberos) credentials to authenticating proxies or
 /// intranet servers.
-enum WinHttpAutoLogonPolicy {
+enum FluentAutoLogonPolicy {
   /// Sends default Windows credentials only for intranet / proxy-bypass hosts
   /// (`WINHTTP_AUTOLOGON_SECURITY_LEVEL_MEDIUM`, recommended default).
   onlyIfBypassProxy,
@@ -95,12 +96,12 @@ enum WinHttpAutoLogonPolicy {
   never,
 }
 
-/// Configuration for a [WinHttpClient] or [WinHttpWebSocket] session.
+/// Configuration for a [FluentClient] or [FluentWebSocket] session.
 ///
 /// Mirrors the ergonomics of `URLSessionConfiguration` (`cupertino_http`) and
 /// `CronetEngine.build` (`cronet_http`) while exposing Windows-native WinHTTP
 /// and Schannel capabilities.
-final class WinHttpConfiguration {
+final class FluentConfiguration {
   /// Default `User-Agent` header sent when a request does not specify one.
   final String userAgent;
 
@@ -114,12 +115,14 @@ final class WinHttpConfiguration {
   /// [enableHttp2] is `true`) or HTTP/1.1.
   final bool enableHttp3;
 
-  /// Enables transparent `gzip` and `deflate` response decompression via
-  /// `WINHTTP_OPTION_DECOMPRESSION`.
+  /// Enables transparent `gzip` and `deflate` response decompression.
   ///
   /// When enabled and a request does not supply an explicit `Accept-Encoding`
-  /// header, WinHTTP advertises `gzip, deflate`, decompresses responses
-  /// natively, and strips `Content-Encoding` / compressed `Content-Length`.
+  /// header, WinHTTP advertises and decompresses `gzip` natively via
+  /// `WINHTTP_OPTION_DECOMPRESSION` (stripping `Content-Encoding` and
+  /// compressed `Content-Length`). If a server responds with
+  /// `Content-Encoding: deflate` (RFC 1950 zlib or RFC 1951 raw), it is
+  /// transparently decoded as well.
   final bool enableAutomaticDecompression;
 
   /// Whether WinHTTP maintains a session cookie jar across requests.
@@ -137,10 +140,10 @@ final class WinHttpConfiguration {
   final bool enableTlsRevocationCheck;
 
   /// Proxy resolution configuration.
-  final WinHttpProxyConfiguration proxy;
+  final FluentProxyConfiguration proxy;
 
   /// Policy for automatic Windows Integrated Authentication (NTLM/Negotiate).
-  final WinHttpAutoLogonPolicy autoLogonPolicy;
+  final FluentAutoLogonPolicy autoLogonPolicy;
 
   /// Timeout for DNS name resolution. [Duration.zero] means infinite.
   final Duration resolveTimeout;
@@ -168,38 +171,41 @@ final class WinHttpConfiguration {
   /// throughput on broadband and low syscall overhead.
   final int readBufferSize;
 
-  /// Creates a custom WinHTTP configuration.
-  const WinHttpConfiguration({
+  /// Creates a custom [FluentConfiguration] for WinHTTP and Schannel.
+  const FluentConfiguration({
     this.userAgent = 'Dart/fluent_http',
     this.enableHttp2 = true,
     this.enableHttp3 = true,
     this.enableAutomaticDecompression = true,
     this.enableCookies = false,
     this.enableTlsRevocationCheck = false,
-    this.proxy = const WinHttpProxyConfiguration.automatic(),
-    this.autoLogonPolicy = WinHttpAutoLogonPolicy.onlyIfBypassProxy,
+    this.proxy = const FluentProxyConfiguration.automatic(),
+    this.autoLogonPolicy = FluentAutoLogonPolicy.onlyIfBypassProxy,
     this.resolveTimeout = const Duration(seconds: 15),
     this.connectTimeout = const Duration(seconds: 15),
     this.sendTimeout = const Duration(seconds: 30),
     this.receiveTimeout = const Duration(seconds: 30),
     this.maxConnectionsPerServer,
     this.readBufferSize = 256 * 1024,
-  });
+  }) : assert(
+         maxConnectionsPerServer == null || maxConnectionsPerServer > 0,
+         'maxConnectionsPerServer must be positive when provided',
+       ),
+       assert(readBufferSize > 0, 'readBufferSize must be positive');
 
   /// Standard configuration with HTTP/2 + HTTP/3 (auto-downgrading on Win10),
-  /// automatic Windows proxy/PAC/WPAD resolution, and gzip/deflate
+  /// automatic Windows proxy/PAC/WPAD resolution, and automatic response
   /// decompression.
-  const WinHttpConfiguration.defaultConfiguration() : this();
+  const FluentConfiguration.defaultConfiguration() : this();
 
   /// TCP-only HTTP/2 configuration with HTTP/3 (QUIC) disabled.
   ///
   /// Ideal as an automatic failover tier on networks or mobile hotspots that
   /// throttle or drop UDP/443 traffic.
-  const WinHttpConfiguration.http2Only({
+  const FluentConfiguration.http2Only({
     String userAgent = 'Dart/fluent_http',
     bool enableAutomaticDecompression = true,
-    WinHttpProxyConfiguration proxy =
-        const WinHttpProxyConfiguration.automatic(),
+    FluentProxyConfiguration proxy = const FluentProxyConfiguration.automatic(),
     Duration resolveTimeout = const Duration(seconds: 15),
     Duration connectTimeout = const Duration(seconds: 15),
     Duration sendTimeout = const Duration(seconds: 30),
@@ -219,15 +225,15 @@ final class WinHttpConfiguration {
        );
 
   /// Returns a copy of this configuration with the specified fields overridden.
-  WinHttpConfiguration copyWith({
+  FluentConfiguration copyWith({
     String? userAgent,
     bool? enableHttp2,
     bool? enableHttp3,
     bool? enableAutomaticDecompression,
     bool? enableCookies,
     bool? enableTlsRevocationCheck,
-    WinHttpProxyConfiguration? proxy,
-    WinHttpAutoLogonPolicy? autoLogonPolicy,
+    FluentProxyConfiguration? proxy,
+    FluentAutoLogonPolicy? autoLogonPolicy,
     Duration? resolveTimeout,
     Duration? connectTimeout,
     Duration? sendTimeout,
@@ -235,7 +241,7 @@ final class WinHttpConfiguration {
     int? maxConnectionsPerServer,
     int? readBufferSize,
   }) {
-    return WinHttpConfiguration(
+    return FluentConfiguration(
       userAgent: userAgent ?? this.userAgent,
       enableHttp2: enableHttp2 ?? this.enableHttp2,
       enableHttp3: enableHttp3 ?? this.enableHttp3,
@@ -258,7 +264,7 @@ final class WinHttpConfiguration {
 
   @override
   String toString() =>
-      'WinHttpConfiguration('
+      'FluentConfiguration('
       'http2: $enableHttp2, '
       'http3: $enableHttp3, '
       'decompression: $enableAutomaticDecompression, '

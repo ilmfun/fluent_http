@@ -10,30 +10,30 @@ Built as a drop-in Windows companion to [`cronet_http`](https://pub.dev/packages
 - **Native Schannel TLS & Windows Certificate Store:** Trusts Windows' OS root authorities, dynamic CTL/AIA updates, and corporate/enterprise CAs automatically.
 - **Automatic Windows Proxy, PAC & WPAD:** Uses `WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY` with configurable Windows Integrated Authentication (NTLM / Negotiate / Kerberos) or explicit/direct proxy overrides.
 - **Zero UI-Thread Blocking:** Asynchronous `WINHTTP_FLAG_ASYNC` threadpool I/O via Dart FFI Build Hooks (`code_assets`) on both **Windows x64** and **Windows ARM64** — works in both Flutter apps and pure Dart CLI tools.
-- **Backpressure-Aware Streaming:** Pull-based response streaming (`WinHttpReadData`) and streaming request uploads (`WinHttpWriteData`, including chunked transfer encoding for unknown-length streams).
-- **Full `Abortable` & RFC 9110 Compliance:** Immediate native handle cancellation on abort/timeout, cross-origin sensitive header stripping (`Authorization`, `Cookie`, `Host`, `Proxy-Authorization`) on redirects, automatic gzip/deflate decompression, and DevTools Network Inspector profiling.
-- **Native `WinHttpWebSocket`:** Implements `package:web_socket`'s `WebSocket` interface over WinHTTP WebSocket APIs with proxy and Schannel support.
+- **Backpressure-Aware Streaming:** Pull-based response streaming (`WinHttpQueryDataAvailable` + `WinHttpReadData`) and streaming request uploads (`WinHttpWriteData`, including chunked transfer encoding for unknown-length streams).
+- **Full `Abortable` & RFC 9110 Compliance:** Immediate native handle cancellation on abort/timeout, cross-origin sensitive header stripping (`Authorization`, `Cookie`, `Host`, `Proxy-Authorization`) on redirects, transparent `gzip`/`deflate` decompression, and DevTools Network Inspector profiling.
+- **Native `FluentWebSocket`:** Implements `package:web_socket`'s `WebSocket` interface over WinHTTP WebSocket APIs with proxy, cookie, and Schannel TLS support.
 
 ## Installation
 
 ```yaml
 dependencies:
   http: ^1.5.0
-  fluent_http: ^0.1.0
+  fluent_http: ^0.2.0
 ```
 
-`fluent_http` compiles its native bridge automatically via Dart Build Hooks **only when targeting Windows**, so it can safely remain in `dependencies:` of cross-platform Flutter apps targeting Android, iOS, macOS, and Linux.
+`fluent_http` compiles its native bridge (`fluent_http_native.dll`) automatically via Dart Build Hooks **only when targeting Windows**, so it can safely remain in `dependencies:` of cross-platform Flutter apps targeting Android, iOS, macOS, and Linux.
 
 ## Usage
 
 ### Basic HTTP/2 & HTTP/3 Requests
 
 ```dart
-import 'package:http/http.dart' as http;
 import 'package:fluent_http/fluent_http.dart';
+import 'package:http/http.dart' as http;
 
 Future<void> main() async {
-  final client = WinHttpClient.defaultConfiguration();
+  final client = FluentClient.defaultConfiguration();
   try {
     final response = await client.send(
       http.Request('GET', Uri.https('example.com', '/')),
@@ -50,14 +50,14 @@ Future<void> main() async {
 
 ```dart
 import 'dart:io';
+import 'package:fluent_http/fluent_http.dart';
 import 'package:http/http.dart';
 import 'package:http/io_client.dart';
-import 'package:fluent_http/fluent_http.dart';
 
 Client createPlatformHttpClient() {
   if (Platform.isWindows) {
-    return WinHttpClient.fromConfiguration(
-      const WinHttpConfiguration(
+    return FluentClient.fromConfiguration(
+      const FluentConfiguration(
         enableHttp2: true,
         enableHttp3: true,
         connectTimeout: Duration(seconds: 15),
@@ -75,10 +75,10 @@ Client createPlatformHttpClient() {
 
 ```dart
 import 'dart:async';
-import 'package:http/http.dart' as http;
 import 'package:fluent_http/fluent_http.dart';
+import 'package:http/http.dart' as http;
 
-final client = WinHttpClient.defaultConfiguration();
+final client = FluentClient.defaultConfiguration();
 final abort = Completer<void>();
 
 final request = http.AbortableRequest(
@@ -91,13 +91,35 @@ final request = http.AbortableRequest(
 abort.complete();
 ```
 
-### Native WinHTTP WebSocket
+### Structured Error Handling
 
 ```dart
-import 'package:web_socket/web_socket.dart';
 import 'package:fluent_http/fluent_http.dart';
 
-final socket = await WinHttpWebSocket.connect(
+try {
+  await client.get(Uri.https('example.com', '/api'));
+} on FluentTimeoutException catch (e) {
+  print('Timed out (${e.errorCode}): ${e.message}');
+} on FluentTlsException catch (e) {
+  print('Schannel TLS error (${e.errorName}): ${e.message}');
+} on FluentProtocolException catch (e) {
+  if (e.isQuicError) {
+    // Retry using FluentConfiguration.http2Only() on UDP-restricted networks.
+  }
+} on FluentNetworkException catch (e) {
+  if (e.isNameResolutionError) {
+    print('DNS resolution failed (${WinHttpErrorCode.nameNotResolved})');
+  }
+}
+```
+
+### Native Windows WebSocket (`FluentWebSocket`)
+
+```dart
+import 'package:fluent_http/fluent_http.dart';
+import 'package:web_socket/web_socket.dart';
+
+final socket = await FluentWebSocket.connect(
   Uri.parse('wss://echo.websocket.events'),
 );
 

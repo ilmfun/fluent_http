@@ -16,14 +16,14 @@ import 'package:test/test.dart';
 void main() {
   late HttpServer server;
   late Uri baseUri;
-  late WinHttpClient client;
+  late FluentClient client;
 
   setUp(() async {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     baseUri = Uri.http('127.0.0.1:${server.port}', '/');
-    client = WinHttpClient.fromConfiguration(
-      const WinHttpConfiguration(
-        proxy: WinHttpProxyConfiguration.direct(),
+    client = FluentClient.fromConfiguration(
+      const FluentConfiguration(
+        proxy: FluentProxyConfiguration.direct(),
         connectTimeout: Duration(seconds: 5),
         receiveTimeout: Duration(seconds: 10),
       ),
@@ -145,14 +145,42 @@ void main() {
       },
     );
 
-    test('Rejects CRLF header injection and unsupported schemes', () async {
-      await expectLater(
-        client.get(baseUri, headers: {'X-Bad': 'val\r\nInjected: 1'}),
-        throwsA(isA<http.ClientException>()),
+    test(
+      'Rejects invalid header names, CRLF injection, and unsupported schemes',
+      () async {
+        await expectLater(
+          client.get(baseUri, headers: {'X-Bad': 'val\r\nInjected: 1'}),
+          throwsA(isA<http.ClientException>()),
+        );
+        await expectLater(
+          client.get(baseUri, headers: {'': 'empty-name'}),
+          throwsA(isA<http.ClientException>()),
+        );
+        await expectLater(
+          client.get(baseUri, headers: {'Bad:Name': 'colon'}),
+          throwsA(isA<http.ClientException>()),
+        );
+        await expectLater(
+          client.get(Uri.parse('ftp://example.com/file')),
+          throwsA(isA<http.ClientException>()),
+        );
+      },
+    );
+
+    test('Validates FluentConfiguration edge cases eagerly', () {
+      expect(
+        () => FluentClient.fromConfiguration(
+          const FluentConfiguration(
+            proxy: FluentProxyConfiguration.named('   '),
+          ),
+        ),
+        throwsArgumentError,
       );
-      await expectLater(
-        client.get(Uri.parse('ftp://example.com/file')),
-        throwsA(isA<http.ClientException>()),
+      expect(
+        () => FluentClient.fromConfiguration(
+          const FluentConfiguration(connectTimeout: Duration(milliseconds: -1)),
+        ),
+        throwsArgumentError,
       );
     });
 
@@ -627,11 +655,11 @@ void main() {
     );
 
     test(
-      'Classifies timeout and unreachable host into structured WinHttpException subclasses',
+      'Classifies timeout and unreachable host into structured FluentHttpException subclasses',
       () async {
-        final fastClient = WinHttpClient.fromConfiguration(
-          const WinHttpConfiguration(
-            proxy: WinHttpProxyConfiguration.direct(),
+        final fastClient = FluentClient.fromConfiguration(
+          const FluentConfiguration(
+            proxy: FluentProxyConfiguration.direct(),
             connectTimeout: Duration(milliseconds: 400),
             receiveTimeout: Duration(milliseconds: 300),
           ),
@@ -644,13 +672,13 @@ void main() {
 
         await expectLater(
           fastClient.get(baseUri.resolve('/slow')),
-          throwsA(isA<WinHttpTimeoutException>()),
+          throwsA(isA<FluentTimeoutException>()),
         );
 
         await expectLater(
           fastClient.get(Uri.http('nonexistent.invalid', '/')),
           throwsA(
-            isA<WinHttpNetworkException>().having(
+            isA<FluentNetworkException>().having(
               (e) => e.isNameResolutionError,
               'isNameResolutionError',
               isTrue,
@@ -678,7 +706,7 @@ void main() {
 
   group('Live HTTPS, HTTP/2 & HTTP/3 (Schannel)', () {
     test('Connects over HTTPS with HTTP/2 or HTTP/3 negotiation', () async {
-      final liveClient = WinHttpClient.defaultConfiguration();
+      final liveClient = FluentClient.defaultConfiguration();
       addTearDown(() => liveClient.close(force: true));
 
       expect(liveClient.isHttp2Supported, isTrue);
@@ -688,27 +716,21 @@ void main() {
       final body1 = await res1.stream.bytesToString();
       expect(res1.statusCode, 200);
       expect(body1, contains('"name":"http"'));
-      expect(
-        res1.protocol,
-        anyOf(WinHttpProtocol.http2, WinHttpProtocol.http3),
-      );
+      expect(res1.protocol, anyOf(FluentProtocol.http2, FluentProtocol.http3));
 
       // Second request reuses connection or upgrades via Alt-Svc to HTTP/3.
       final res2 = await liveClient.send(http.Request('GET', uri));
       final body2 = await res2.stream.bytesToString();
       expect(res2.statusCode, 200);
       expect(body2, contains('"name":"http"'));
-      expect(
-        res2.protocol,
-        anyOf(WinHttpProtocol.http2, WinHttpProtocol.http3),
-      );
+      expect(res2.protocol, anyOf(FluentProtocol.http2, FluentProtocol.http3));
     });
 
     test(
-      'WinHttpConfiguration.http2Only() negotiates HTTP/2 over TCP without QUIC',
+      'FluentConfiguration.http2Only() negotiates HTTP/2 over TCP without QUIC',
       () async {
-        final h2Client = WinHttpClient.fromConfiguration(
-          const WinHttpConfiguration.http2Only(),
+        final h2Client = FluentClient.fromConfiguration(
+          const FluentConfiguration.http2Only(),
         );
         addTearDown(() => h2Client.close(force: true));
 
@@ -720,7 +742,7 @@ void main() {
         );
         await res.stream.drain<void>();
         expect(res.statusCode, 200);
-        expect(res.protocol, WinHttpProtocol.http2);
+        expect(res.protocol, FluentProtocol.http2);
       },
     );
   });
